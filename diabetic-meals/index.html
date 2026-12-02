@@ -319,14 +319,26 @@
         }
 
         @media print {
-            body * { visibility: hidden; }
-            .modal-card, .modal-card * { visibility: visible; }
+            /* Print only the open recipe: remove the page behind it entirely
+               (visibility:hidden kept its height, giving many pages), and let
+               the card flow normally instead of a fixed, scrolling box that
+               repeated on every page and cut the recipe off. */
+            body > *:not(#modal) { display: none !important; }
+            body { background: #fff !important; margin: 0; padding: 0; }
+            .modal-overlay.open {
+                position: static; display: block;
+                background: none; padding: 0; height: auto;
+            }
             .modal-card {
-                position: absolute;
-                left: 0; top: 0; width: 100%; max-width: 100%;
+                position: static;
+                max-height: none; overflow: visible;
+                width: 100%; max-width: 100%; padding: 0;
                 background: #fff !important; color: #000 !important;
                 border: none !important; box-shadow: none !important;
             }
+            .modal-card * { color: #000 !important; text-shadow: none !important; }
+            .modal-card h2, .modal-card h3 { break-after: avoid; }
+            .modal-card li { break-inside: avoid; }
             .modal-img-banner { max-height: 200px; }
             .close-btn, .no-print { display: none !important; }
             .dose-box { background: #f0f0f0 !important; border: 1px solid #ccc !important; }
@@ -1013,6 +1025,9 @@
                 <ol style="margin-left: 20px; margin-bottom: 25px; color: #e2e8f0; line-height: 1.7;">
                     ${m.instructions.map(step => `<li>${step}</li>`).join('')}
                 </ol>
+
+                ${m.notes ? `<h3 style="font-size: 18px; font-weight: 700; color: var(--accent-gold-bright); margin-bottom: 10px;">📝 Notes</h3>
+                <p style="margin-bottom: 25px; color: #e2e8f0; line-height: 1.7;">${m.notes}</p>` : ''}
 
                 <div class="no-print" style="display: flex; justify-content: flex-end; gap: 12px;">
                     <button class="btn-action" onclick="rateMeal('${m.id}')" style="background: rgba(255,215,0,0.2); color: var(--accent-gold-bright); border-color: var(--accent-gold);">⭐ Rate & Feedback</button>

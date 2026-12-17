@@ -2367,7 +2367,49 @@
             } catch(e) { return null; }
         }
 
-        function rateMeal(id) {
+        // Cloud sync: ratings go into their own file in the private Gist the KARDS page uses.
+        // Both pages share skvand.github.io, so the token KARDS saved in this browser works here.
+        // Newest rating per meal wins and the file is never cleared, so devices stay in step.
+        const RATINGS_FILE = 'diabetic_meal_ratings.json';
+        let ratingSyncLock = Promise.resolve();
+
+        function syncRatings() {
+            ratingSyncLock = ratingSyncLock.then(syncRatingsInner).catch(() => 'failed');
+            return ratingSyncLock;
+        }
+
+        async function syncRatingsInner() {
+            const token = localStorage.getItem('kards_gist_token');
+            const gid = localStorage.getItem('kards_gist_id');
+            if (!token || !gid) return 'not-set-up';
+            const url = 'https://api.github.com/gists/' + gid;
+            const headers = {'Authorization': 'token ' + token, 'Accept': 'application/vnd.github.v3+json', 'Content-Type': 'application/json'};
+            const r = await fetch(url, {headers, cache: 'no-store'});
+            if (!r.ok) return 'failed';
+            const file = (await r.json()).files?.[RATINGS_FILE];
+            const cloud = JSON.parse(file?.content || '{}');
+            const local = JSON.parse(localStorage.getItem('diabetic_meal_ratings') || '{}');
+            const merged = {...cloud};
+            let upload = false;
+            for (const [id, entry] of Object.entries(local)) {
+                if (!cloud[id] || (entry.date || '') > (cloud[id].date || '')) {
+                    merged[id] = entry;
+                    upload = true;
+                }
+            }
+            if (upload) {
+                const pr = await fetch(url, {
+                    method: 'PATCH', headers,
+                    body: JSON.stringify({files: {[RATINGS_FILE]: {content: JSON.stringify(merged, null, 2)}}})
+                });
+                if (!pr.ok) return 'failed';
+            }
+            localStorage.setItem('diabetic_meal_ratings', JSON.stringify(merged));
+            renderMeals();
+            return 'ok';
+        }
+
+        async function rateMeal(id) {
             const m = MEALS.find(x => x.id === id);
             if (!m) return;
 
@@ -2389,9 +2431,14 @@
                     date: new Date().toISOString()
                 };
                 localStorage.setItem('diabetic_meal_ratings', JSON.stringify(ratings));
-                alert(`Logged ${stars} Stars for ${m.name}! The AI will use this feedback to suggest matching recipes.`);
                 renderMeals();
-            } catch(e) { alert("Error saving rating: " + e); }
+            } catch(e) { alert("Error saving rating: " + e); return; }
+
+            const result = await syncRatings();
+            alert(`Logged ${stars} Stars for ${m.name}! ` + (
+                result === 'ok' ? 'Sent to the cloud for Claude to pick up.' :
+                result === 'not-set-up' ? 'Saved on this device only: set up Sync on the KARDS page in this browser to send ratings to Claude.' :
+                'Saved on this device. Could not reach the cloud, will retry next time this page opens.'));
         }
 
         function renderMeals() {
@@ -2536,6 +2583,7 @@
         });
 
         renderMeals();
+        syncRatings();
     </script>
 </body>
 </html>
